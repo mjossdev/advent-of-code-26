@@ -25,3 +25,48 @@ fun <T> Iterable<T>.eachCount(): Map<T, Int> = groupingBy { it }.eachCount()
 fun <T> Sequence<T>.eachCount(): Map<T, Int> = groupingBy { it }.eachCount()
 
 fun <T> Sequence<T>.productOf(selector: (T) -> Int): Int = fold(1) { acc, element -> acc * selector(element) }
+
+data class Point(val row: Int, val col: Int)
+enum class Direction {
+    UP, RIGHT, DOWN, LEFT
+}
+
+fun Point.verticalNeighbors() = listOf(
+    next(Direction.UP),
+    next(Direction.DOWN)
+)
+
+fun Point.horizontalNeighbors() = listOf(
+    next(Direction.LEFT),
+    next(Direction.RIGHT)
+)
+
+fun Point.diagonalNeighbors() = listOf(
+    Point(row - 1, col - 1),
+    Point(row - 1, col + 1),
+    Point(row + 1, col - 1),
+    Point(row + 1, col + 1)
+)
+
+fun Point.neighbors(): List<Point> = verticalNeighbors() + horizontalNeighbors()
+fun Point.allNeighbors() = neighbors() + diagonalNeighbors()
+
+fun Point.next(direction: Direction) = when (direction) {
+    Direction.UP -> copy(row = row - 1)
+    Direction.RIGHT -> copy(col = col + 1)
+    Direction.DOWN -> copy(row = row + 1)
+    Direction.LEFT -> copy(col = col - 1)
+}
+
+operator fun List<String>.get(point: Point) = getOrNull(point.row)?.getOrNull(point.col)
+operator fun <T> List<List<T>>.get(point: Point) = getOrNull(point.row)?.getOrNull(point.col)
+
+@JvmName("pointsListList")
+fun List<List<Any?>>.points() = indices.flatMap { row ->
+    this[row].indices.map { Point(row, it) }
+}
+
+@JvmName("pointsStringList")
+fun List<String>.points() = indices.flatMap { row ->
+    this[row].indices.map { Point(row, it) }
+}
