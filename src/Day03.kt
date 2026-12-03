@@ -14,9 +14,9 @@ fun main() {
 
     fun part2(input: List<String>): Int {
         val trees = input.points().filter { input[it] == '#' }
-        val squares = mutableSetOf<Set<Point>>()
-        trees.forEachIndexed { index, a ->
-            trees.drop(index + 1).forEach { b ->
+        // each square is found exactly twice, so the result is divided by 2
+        return trees.sumOfIndexed { index, a ->
+            trees.drop(index + 1).count { b ->
                 // https://math.stackexchange.com/questions/506785/given-two-diagonally-opposite-points-on-a-square-how-to-calculate-the-other-two
                 val x1 = a.col.toDouble()
                 val y1 = a.row.toDouble()
@@ -39,17 +39,13 @@ fun main() {
                 val c = Point(y3.toInt(), x3.toInt())
                 val d = Point(y4.toInt(), x4.toInt())
 
-                if (c.col.toDouble() == x3
+                c.col.toDouble() == x3
                     && c.row.toDouble() == y3
                     && d.col.toDouble() == x4
                     && d.row.toDouble() == y4
                     && input[c] == '#' && input[d] == '#'
-                    ) {
-                    squares.add(setOf(a, b, c, d))
-                }
             }
-        }
-        return squares.size
+        } / 2
     }
 
     check(part1("""

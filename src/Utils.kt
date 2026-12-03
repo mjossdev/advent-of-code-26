@@ -70,3 +70,7 @@ fun List<List<Any?>>.points() = indices.flatMap { row ->
 fun List<String>.points() = indices.flatMap { row ->
     this[row].indices.map { Point(row, it) }
 }
+
+fun <T> Iterable<T>.sumOfIndexed(selector: (Int, T) -> Int): Int = foldIndexed(0) { index, acc, e ->
+    acc + selector(index, e)
+}
