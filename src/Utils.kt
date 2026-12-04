@@ -71,6 +71,15 @@ fun List<String>.points() = indices.flatMap { row ->
     this[row].indices.map { Point(row, it) }
 }
 
-fun <T> Iterable<T>.sumOfIndexed(selector: (Int, T) -> Int): Int = foldIndexed(0) { index, acc, e ->
+inline fun <T> Iterable<T>.sumOfIndexed(selector: (Int, T) -> Int): Int = foldIndexed(0) { index, acc, e ->
     acc + selector(index, e)
+}
+
+inline fun CharSequence.allIndexed(predicate: (Int, Char) -> Boolean): Boolean {
+    forEachIndexed { index, c ->
+        if (!predicate(index, c)) {
+            return false
+        }
+    }
+    return true
 }
