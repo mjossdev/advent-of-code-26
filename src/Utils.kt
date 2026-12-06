@@ -83,3 +83,20 @@ inline fun CharSequence.allIndexed(predicate: (Int, Char) -> Boolean): Boolean {
     }
     return true
 }
+
+data class Coordinate(val x: Int, val y: Int) {
+    override fun toString(): String = "$x,$y"
+}
+
+fun Coordinate.next(direction: Direction) = when (direction) {
+    Direction.UP -> copy(y = y - 1)
+    Direction.DOWN -> copy(y = y + 1)
+    Direction.RIGHT -> copy(x = x + 1)
+    Direction.LEFT -> copy(x = x - 1)
+}
+
+fun <T> Iterable<T>.allPairs(): List<Pair<T, T>> = flatMapIndexed { index, e ->
+    drop(index + 1).map {
+        Pair(e, it)
+    }
+}
