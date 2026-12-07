@@ -1,10 +1,22 @@
+import io.ksmt.KContext
+import io.ksmt.expr.KApp
+import io.ksmt.solver.z3.KZ3Solver
+import io.ksmt.sort.KRealSort
+
 private sealed interface LocationInstruction {
     val name: String
 }
 
-private data class AbsoluteInstruction(override val name: String, val coordinate: Coordinate): LocationInstruction
-private data class OffsetInstruction(override val name: String, val location: String, val xOffset: Int, val yOffset: Int): LocationInstruction
-private data class BetweenInstruction(override val name: String, val location1: String, val location2: String): LocationInstruction
+private data class AbsoluteInstruction(override val name: String, val coordinate: Coordinate) : LocationInstruction
+private data class OffsetInstruction(
+    override val name: String,
+    val location: String,
+    val xOffset: Int,
+    val yOffset: Int
+) : LocationInstruction
+
+private data class BetweenInstruction(override val name: String, val location1: String, val location2: String) :
+    LocationInstruction
 
 fun main() {
     val absoluteRegex = Regex("""^([A-Z]+) is at (\d+),(\d+)$""")
@@ -29,9 +41,10 @@ fun main() {
 
     fun search(instructions: Iterable<LocationInstruction>, name: String): Coordinate {
         val [absoluteInstructions, relativeInstructions] = instructions.partition { it is AbsoluteInstruction }
-        val locations = absoluteInstructions.filterIsInstance<AbsoluteInstruction>().associate { (val name, val coordinate) ->
-            name to coordinate
-        }.toMutableMap()
+        val locations =
+            absoluteInstructions.filterIsInstance<AbsoluteInstruction>().associate { (val name, val coordinate) ->
+                name to coordinate
+            }.toMutableMap()
         val queue = ArrayDeque(relativeInstructions)
         while (name !in locations) {
             when (val instruction = queue.removeFirst()) {
@@ -44,16 +57,19 @@ fun main() {
                         queue.addLast(instruction)
                     }
                 }
+
                 is BetweenInstruction -> {
                     (val name, val location1, val location2) = instruction
                     val coordinate1 = locations[location1]
                     val coordinate2 = locations[location2]
                     if (coordinate1 != null && coordinate2 != null) {
-                        locations[name] = Coordinate((coordinate1.x + coordinate2.x) / 2, (coordinate1.y + coordinate2.y) / 2)
+                        locations[name] =
+                            Coordinate((coordinate1.x + coordinate2.x) / 2, (coordinate1.y + coordinate2.y) / 2)
                     } else {
                         queue.addLast(instruction)
                     }
                 }
+
                 is AbsoluteInstruction -> error("expected relative instruction")
             }
         }
@@ -66,8 +82,57 @@ fun main() {
     }
 
     fun part2(input: List<String>): String {
+        val target = "X"
         val instructions = input.map { it.toInstruction() }
-        return search(instructions, "X").toString()
+        val ctx = KContext()
+        with(ctx) {
+            KZ3Solver(this).use { solver ->
+                val variables = mutableMapOf<String, Pair<KApp<KRealSort, *>, KApp<KRealSort, *>>>()
+                fun getVariables(name: String) = variables.getOrPut(name) {
+                    val x = mkConst("${name}_x", realSort)
+                    val y = mkConst("${name}_y", realSort)
+                    Pair(x, y)
+                }
+
+                val exprs = instructions.flatMap {
+                    when (it) {
+                        is AbsoluteInstruction -> {
+                            val [x, y] = getVariables(it.name)
+                            listOf(
+                                x eq it.coordinate.x.expr.toRealExpr(),
+                                y eq it.coordinate.y.expr.toRealExpr()
+                            )
+                        }
+
+                        is OffsetInstruction -> {
+                            val [x, y] = getVariables(it.name)
+                            val [xl, yl] = getVariables(it.location)
+                            listOf(
+                                x eq xl + it.xOffset.expr.toRealExpr(),
+                                y eq yl + it.yOffset.expr.toRealExpr()
+                            )
+                        }
+
+                        is BetweenInstruction -> {
+                            val [x, y] = getVariables(it.name)
+                            val [x1, y1] = getVariables(it.location1)
+                            val [x2, y2] = getVariables(it.location2)
+                            listOf(
+                                x eq (x1 + x2) / 2.expr.toRealExpr(),
+                                y eq (y1 + y2) / 2.expr.toRealExpr()
+                            )
+                        }
+                    }
+                }
+                solver.assert(exprs)
+                solver.check()
+                val model = solver.model()
+                val [x, y] = getVariables(target)
+                solver.check()
+                model.println()
+                return "${model.eval(x).toIntExpr()},${model.eval(y).toIntExpr()}"
+            }
+        }
     }
 
     val testInput = readInput("Day07_test")
