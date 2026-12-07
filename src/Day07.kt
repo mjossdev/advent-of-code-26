@@ -39,41 +39,29 @@ fun main() {
         error("Could not parse $this")
     }
 
-    fun search(instructions: Iterable<LocationInstruction>, name: String): Coordinate {
-        val [absoluteInstructions, relativeInstructions] = instructions.partition { it is AbsoluteInstruction }
-        val locations =
-            absoluteInstructions.filterIsInstance<AbsoluteInstruction>().associate { (val name, val coordinate) ->
-                name to coordinate
-            }.toMutableMap()
-        val queue = ArrayDeque(relativeInstructions)
-        while (name !in locations) {
-            when (val instruction = queue.removeFirst()) {
+    fun search(instructions: Iterable<LocationInstruction>, target: String): Coordinate {
+        val locationCache = mutableMapOf<String, Coordinate>()
+        val instructionByName = instructions.associateBy { it.name }
+        fun resolve(name: String): Coordinate = locationCache.getOrPut(name) {
+            when (val instruction = instructionByName.getValue(name)) {
+                is AbsoluteInstruction -> instruction.coordinate
                 is OffsetInstruction -> {
-                    (val name, val location, val xOffset, val yOffset) = instruction
-                    val coordinate = locations[location]
-                    if (coordinate != null) {
-                        locations[name] = Coordinate(coordinate.x + xOffset, coordinate.y + yOffset)
-                    } else {
-                        queue.addLast(instruction)
-                    }
+                    (val x, val y) = resolve(instruction.location)
+                    Coordinate(x + instruction.xOffset, y + instruction.yOffset)
                 }
-
                 is BetweenInstruction -> {
-                    (val name, val location1, val location2) = instruction
-                    val coordinate1 = locations[location1]
-                    val coordinate2 = locations[location2]
-                    if (coordinate1 != null && coordinate2 != null) {
-                        locations[name] =
-                            Coordinate((coordinate1.x + coordinate2.x) / 2, (coordinate1.y + coordinate2.y) / 2)
-                    } else {
-                        queue.addLast(instruction)
-                    }
+                    (val x1 = x, val y1 = y) = resolve(instruction.location1)
+                    (val x2 = x, val y2 = y) = resolve(instruction.location2)
+                    val xSum = x1 + x2
+                    val ySum = y1 + y2
+                    check(xSum % 2 == 0)
+                    check(ySum % 2 == 0)
+                    Coordinate(xSum / 2, ySum / 2)
                 }
-
-                is AbsoluteInstruction -> error("expected relative instruction")
             }
         }
-        return locations.getValue(name)
+
+        return resolve(target)
     }
 
     fun part1(input: List<String>): String {
@@ -129,7 +117,6 @@ fun main() {
                 val model = solver.model()
                 val [x, y] = getVariables(target)
                 solver.check()
-                model.println()
                 return "${model.eval(x).toIntExpr()},${model.eval(y).toIntExpr()}"
             }
         }
