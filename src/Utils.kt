@@ -102,11 +102,13 @@ fun <T> Iterable<T>.allPairs(): List<Pair<T, T>> = flatMapIndexed { index, e ->
     }
 }
 
-fun midnightFormula(a: Double, b: Double, c: Double): List<Double> {
-    return listOf(
+fun midnightFormula(a: Double, b: Double, c: Double): Pair<Double, Double> {
+    return Pair(
         (-b + sqrt(b * b - 4 * a * c)) / (2 * a),
         (-b - sqrt(b * b - 4 * a * c)) / (2 * a)
     )
 }
 
 fun littleGauss(n: Long) = (n * (n + 1)) / 2
+
+fun <T: Comparable<T>> Pair<T, T>.max() = maxOf(first, second)
