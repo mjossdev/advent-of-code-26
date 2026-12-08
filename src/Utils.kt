@@ -2,6 +2,7 @@ import java.math.BigInteger
 import java.security.MessageDigest
 import kotlin.io.path.Path
 import kotlin.io.path.readText
+import kotlin.math.sqrt
 
 /**
  * Reads lines from the given input txt file.
@@ -100,3 +101,12 @@ fun <T> Iterable<T>.allPairs(): List<Pair<T, T>> = flatMapIndexed { index, e ->
         Pair(e, it)
     }
 }
+
+fun midnightFormula(a: Double, b: Double, c: Double): List<Double> {
+    return listOf(
+        (-b + sqrt(b * b - 4 * a * c)) / (2 * a),
+        (-b - sqrt(b * b - 4 * a * c)) / (2 * a)
+    )
+}
+
+fun littleGauss(n: Long) = (n * (n + 1)) / 2
