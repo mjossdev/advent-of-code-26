@@ -116,7 +116,6 @@ fun main() {
                 solver.check()
                 val model = solver.model()
                 val [x, y] = getVariables(target)
-                solver.check()
                 return "${model.eval(x).toIntExpr()},${model.eval(y).toIntExpr()}"
             }
         }
