@@ -1,5 +1,6 @@
 import java.math.BigInteger
 import java.security.MessageDigest
+import kotlin.experimental.ExperimentalTypeInference
 import kotlin.io.path.Path
 import kotlin.io.path.readText
 import kotlin.math.sqrt
@@ -26,6 +27,13 @@ fun <T> Iterable<T>.eachCount(): Map<T, Int> = groupingBy { it }.eachCount()
 fun <T> Sequence<T>.eachCount(): Map<T, Int> = groupingBy { it }.eachCount()
 
 fun <T> Sequence<T>.productOf(selector: (T) -> Int): Int = fold(1) { acc, element -> acc * selector(element) }
+@OptIn(ExperimentalTypeInference::class)
+@OverloadResolutionByLambdaReturnType
+fun <T> Iterable<T>.productOf(selector: (T) -> Int): Int = fold(1) { acc, element -> acc * selector(element) }
+@OptIn(ExperimentalTypeInference::class)
+@OverloadResolutionByLambdaReturnType
+fun <T> Iterable<T>.productOf(selector: (T) -> Long): Long = fold(1L) { acc, element -> acc * selector(element) }
+
 
 data class Point(val row: Int, val col: Int)
 enum class Direction {
@@ -135,3 +143,18 @@ fun midnightFormula(a: Double, b: Double, c: Double): Pair<Double, Double> {
 fun littleGauss(n: Long) = (n * (n + 1)) / 2
 
 fun <T: Comparable<T>> Pair<T, T>.max() = maxOf(first, second)
+
+fun <T> List<T>.split(predicate: (T) -> Boolean): List<List<T>> = buildList {
+    var current = mutableListOf<T>()
+    this@split.forEach {
+        if (predicate(it)) {
+            add(current)
+            current = mutableListOf()
+        } else {
+            current.add(it)
+        }
+    }
+    if (current.isNotEmpty()) {
+        add(current)
+    }
+}
