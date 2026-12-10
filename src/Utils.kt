@@ -29,7 +29,15 @@ fun <T> Sequence<T>.productOf(selector: (T) -> Int): Int = fold(1) { acc, elemen
 
 data class Point(val row: Int, val col: Int)
 enum class Direction {
-    UP, RIGHT, DOWN, LEFT
+    UP, RIGHT, DOWN, LEFT;
+
+    val opposite
+        get() = when (this) {
+            UP -> DOWN
+            DOWN -> UP
+            LEFT -> RIGHT
+            RIGHT -> LEFT
+        }
 }
 
 fun Point.verticalNeighbors() = listOf(
@@ -60,7 +68,22 @@ fun Point.next(direction: Direction) = when (direction) {
 }
 
 operator fun List<String>.get(point: Point) = getOrNull(point.row)?.getOrNull(point.col)
-operator fun <T> List<List<T>>.get(point: Point) = getOrNull(point.row)?.getOrNull(point.col)
+operator fun <T> List<List<T>>.get(point: Point): T? {
+    (val row, val col) = point
+    return getOrNull(row)?.getOrNull(col)
+}
+fun <T> List<List<T>>.get(point: Point, outOfBoundsValue: T): T {
+    (val row, val col) = point
+    if (row !in this.indices || col !in this[row].indices) {
+        return outOfBoundsValue
+    }
+    return this[row][col]
+}
+
+
+operator fun <T> MutableList<MutableList<T>>.set(point: Point, element: T) {
+    this[point.row][point.col] = element
+}
 
 @JvmName("pointsListList")
 fun List<List<Any?>>.points() = indices.flatMap { row ->
