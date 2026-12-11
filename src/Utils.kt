@@ -3,6 +3,8 @@ import java.security.MessageDigest
 import kotlin.experimental.ExperimentalTypeInference
 import kotlin.io.path.Path
 import kotlin.io.path.readText
+import kotlin.math.max
+import kotlin.math.min
 import kotlin.math.sqrt
 
 /**
@@ -46,6 +48,8 @@ enum class Direction {
             LEFT -> RIGHT
             RIGHT -> LEFT
         }
+
+    fun isOpposite(other: Direction) = opposite == other
 }
 
 fun Point.verticalNeighbors() = listOf(
@@ -155,6 +159,30 @@ fun <T> List<T>.split(predicate: (T) -> Boolean): List<List<T>> = buildList {
         }
     }
     if (current.isNotEmpty()) {
+        add(current)
+    }
+}
+
+fun LongRange.overlaps(other: LongRange) = first in other || last in other || other.first in this || other.last in this
+fun LongRange.shift(transform: (Long) -> Long): LongRange {
+    val a = transform(first)
+    val b = transform(last)
+    return min(a,b)..max(a,b)
+}
+fun Iterable<LongRange>.merge(): List<LongRange> {
+    val iterator = sortedBy { it.first }.iterator()
+    if (!iterator.hasNext()) return emptyList()
+    var current = iterator.next()
+    return buildList {
+        while (iterator.hasNext()) {
+            val next = iterator.next()
+            if (next.first <= current.last + 1) {
+                current = current.first..max(current.last, next.last)
+            } else {
+                add(current)
+                current = next
+            }
+        }
         add(current)
     }
 }
