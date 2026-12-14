@@ -13,7 +13,7 @@ fun main() {
     val j: Set<Direction> = EnumSet.of(Direction.UP, Direction.LEFT)
     val obstructed = emptySet<Direction>()
 
-    fun Char.toTrace(): Set<Direction>? = when(this) {
+    fun Char.toTrace(): Set<Direction>? = when (this) {
         '#' -> obstructed
         '|' -> vertical
         '-' -> horizontal
@@ -29,7 +29,7 @@ fun main() {
         line.map { it.toTrace() }
     }
 
-    fun Trace?.printTime(): Long = when(this) {
+    fun Trace?.printTime(): Long = when (this) {
         null, obstructed -> 0L
         vertical -> 2L
         horizontal -> 3L
@@ -40,32 +40,17 @@ fun main() {
         else -> error("invalid trace $this")
     }
 
+    fun Mainboard.getTrace(point: Point): Trace? = get(point, obstructed)
+
+    fun Mainboard.mutableCopy() = mapTo(mutableListOf()) { it.toMutableList() }
+
     fun Point.positionFactor() = 1L + row + col * 1000L
 
     fun Mainboard.printTime(): Long = points().sumOf { p ->
-        this[p].printTime() * p.positionFactor()
+        getTrace(p).printTime() * p.positionFactor()
     }
 
-    fun Mainboard.isSingleLoop(): Boolean {
-        val points = points()
-        if (points.any { this[it] == null }) {
-            return false
-        }
-        val tracePoints = points.filter { this[it] != obstructed }
-        val start = tracePoints.first()
-        val traversedPoints = mutableSetOf<Point>()
-        var current = start
-        var previousDirection: Direction? = null
-        do {
-            traversedPoints.add(current)
-            val nextDirection = this[current]!!.first { it != previousDirection?.opposite }
-            current = current.next(nextDirection)
-            previousDirection = nextDirection
-        } while (current != start)
-        return traversedPoints == tracePoints.toSet()
-    }
-
-    fun Mainboard.repair(): Mainboard? {
+    fun Mainboard.repair(): Mainboard {
         val mainboard = map { it.toMutableList() }.toMutableList()
         var points = mainboard.points()
         do {
@@ -75,21 +60,14 @@ fun main() {
             }
             points.forEach { p ->
                 var directions = Direction.entries.filter {
-                    val trace = mainboard.get(p.next(it), obstructed)
+                    val trace = mainboard.getTrace(p.next(it))
                     trace != null && it.opposite in trace
-                }
-                if (directions.size > 2) {
-                    return null
                 }
                 if (directions.size < 2) {
                     directions = Direction.entries.filter {
-                        val trace = mainboard.get(p.next(it), obstructed)
+                        val trace = mainboard.getTrace(p.next(it))
                         trace == null || it.opposite in trace
                     }
-                }
-                // mainboard is invalid
-                if (directions.size < 2) {
-                    return null
                 }
                 if (directions.size == 2) {
                     mainboard[p] = EnumSet.copyOf(directions)
@@ -100,49 +78,133 @@ fun main() {
         return mainboard
     }
 
-    fun Mainboard.fullyRepair(): Mainboard? {
-        val mainboard = repair() ?: return null
-        val point = mainboard.points().filter { p ->
-            mainboard[p] == null && Direction.entries.any {
-                val trace = mainboard.get(p.next(it), obstructed)
-                trace != null && it.opposite in trace
-            }
-        }.minByOrNull { p ->
-            Direction.entries.count {
-                mainboard.get(p.next(it), obstructed) == null
-            }
+    class MainboardRepairer(mainboard: Mainboard) {
+        private val mainboard = mainboard.repair().mutableCopy()
+
+        fun fullyRepair(): Mainboard {
+            val segments = createSegmentMap().toMutableMap()
+            do {
+                var changed = false
+                var completePoints = segments.keys.filter { mainboard.getTrace(it)!!.size == 2 }
+                while (completePoints.isNotEmpty()) {
+                    completePoints = buildList {
+                        for (completePoint in completePoints) {
+                            val trace = mainboard.getTrace(completePoint)!!
+                            val directions = trace.filter {
+                                val trace = mainboard.getTrace(completePoint.next(it))
+                                trace == null || trace.size == 1
+                            }
+                            for (direction in directions) {
+                                val segmentEnd = segments.remove(completePoint)!!
+                                val nextPoint = completePoint.next(direction)
+                                val nextTrace = mainboard.getTrace(nextPoint)
+                                changed = true
+                                if (nextTrace == null) {
+                                    mainboard[nextPoint] = EnumSet.of(direction.opposite)
+                                    segments[nextPoint] = segmentEnd
+                                    segments[segmentEnd] = nextPoint
+                                } else {
+                                    mainboard[nextPoint] = EnumSet.of(nextTrace.single(), direction.opposite)
+                                    add(nextPoint)
+                                    val otherSegmentEnd = segments.remove(nextPoint)!!
+                                    segments[otherSegmentEnd] = segmentEnd
+                                    segments[segmentEnd] = otherSegmentEnd
+                                }
+                            }
+                        }
+                    }
+                }
+                segments.keys.filter { mainboard.getTrace(it)!!.size == 1 }.forEach {  incompletePoint ->
+                    val trace = mainboard.getTrace(incompletePoint)!!
+                    var onlyDirection = Direction.entries.singleOrNull {
+                        val otherPoint = incompletePoint.next(it)
+                        val otherTrace = mainboard.getTrace(otherPoint)
+                        it !in trace && otherTrace != null && it.opposite in otherTrace
+                    }
+                    if (onlyDirection == null) {
+                        val possibleDirections = Direction.entries.filter {
+                            val otherPoint = incompletePoint.next(it)
+                            val otherTrace = mainboard.getTrace(otherPoint)
+                            it !in trace && (otherTrace == null || otherTrace.size == 1 || it.opposite in otherTrace)
+                        }
+                        onlyDirection = if (possibleDirections.size == 1) {
+                            possibleDirections.single()
+                        } else {
+                            val segmentEnd = segments.getValue(incompletePoint)
+                            possibleDirections.singleOrNull {
+                                incompletePoint.next(it) != segmentEnd
+                            }
+                        }
+                    }
+                    if (onlyDirection != null) {
+                        changed = true
+                        val trace = mainboard.getTrace(incompletePoint)!!
+                        mainboard[incompletePoint] = EnumSet.of(trace.single(), onlyDirection)
+                        val nextPoint = incompletePoint.next(onlyDirection)
+                        val nextTrace = mainboard.getTrace(nextPoint)
+                        if (nextTrace != null && onlyDirection.opposite in nextTrace) {
+                            val segmentEnd = segments.remove(incompletePoint)!!
+                            val otherSegmentEnd = segments.remove(nextPoint)!!
+                            segments[segmentEnd] = otherSegmentEnd
+                            segments[otherSegmentEnd] = segmentEnd
+                        }
+                    }
+                }
+                if (!changed) {
+                    for (point in mainboard.points()) {
+                        val trace = mainboard.getTrace(point)
+                        if (trace != null) {
+                            continue
+                        }
+                        val possibleDirections = Direction.entries.filter {
+                            val otherPoint = point.next(it)
+                            val otherTrace = mainboard.getTrace(otherPoint)
+                            otherTrace == null || otherTrace.size == 1
+                        }
+                        if (possibleDirections.size == 2) {
+                            mainboard[point] = EnumSet.copyOf(possibleDirections)
+                            segments[point] = point
+                            break
+                        }
+                    }
+                }
+            } while (mainboard.any { line -> line.any { it == null || it.size == 1 } })
+            return mainboard
         }
 
-        if (point == null) {
-            return if (mainboard.isSingleLoop()) {
-                mainboard
-            } else {
-                null
+        private fun createSegmentMap(): Map<Point, Point> {
+            val startPoints = mainboard.points().filter { p ->
+                val trace = mainboard.getTrace(p)
+                trace != null && (trace.any { mainboard.getTrace(p.next(it)) == null } || trace.size == 1)
             }
-        }
-        val clearDirection = Direction.entries.singleOrNull {
-            val trace = mainboard.get(point.next(it), obstructed)
-            trace != null && it.opposite in trace
-        }
-        if (clearDirection == null) {
-            return null
-        }
-        val otherDirections = Direction.entries.filter {
-            mainboard.get(point.next(it), obstructed) == null
-        }
-        return otherDirections.firstNotNullOfOrNull { direction ->
-            val attempt = mainboard.map { it.toMutableList() }.toMutableList()
-            attempt[point] = EnumSet.of(clearDirection, direction)
-            attempt.fullyRepair()
+            return buildMap {
+                for (startPoint in startPoints) {
+                    if (startPoint in this) {
+                        continue
+                    }
+                    var currentPoint = startPoint
+                    var direction = mainboard.getTrace(startPoint)!!.singleOrNull { mainboard.getTrace(startPoint.next(it)) != null }
+                    while (direction != null) {
+                        currentPoint = currentPoint.next(direction)
+                        direction = mainboard.getTrace(currentPoint)!!.singleOrNull { !it.isOpposite(direction) && mainboard.getTrace(currentPoint.next(it)) != null }
+                    }
+                    this[startPoint] = currentPoint
+                    this[currentPoint] = startPoint
+                }
+            }
         }
     }
 
-    fun part1(input: List<String>): Long = input.toMainboard().repair()!!.printTime()
 
-    fun part2(input: List<String>): Long = input
-        .toMainboard()
-        .fullyRepair()!!
-        .printTime()
+    fun part1(input: List<String>): Long = input.toMainboard().repair().printTime()
+
+    fun part2(input: List<String>): Long {
+        val mainboard = input.toMainboard()
+
+        return MainboardRepairer(mainboard)
+            .fullyRepair()
+            .printTime()
+    }
 
     val testInput = readInput("Day09_test")
     val testInput2 = readInput("Day09_test2")
@@ -154,7 +216,6 @@ fun main() {
     check(part2(testInput) == 662985L)
     check(part2(testInput2) == 50104L)
     check(part2(testInput3) == 2663193L)
-
 
 
     val input = readInput("Day09")
