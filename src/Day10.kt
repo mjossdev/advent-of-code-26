@@ -1,33 +1,54 @@
+import java.util.PriorityQueue
+
 fun main() {
-    fun List<String>.shortestPath(start: Point): Int {
-        val explored = mutableSetOf(start)
-        val queue = ArrayDeque(explored)
-        val parents = mutableMapOf<Point, Point>()
-        while (queue.isNotEmpty()) {
-            val v = queue.removeFirst()
-            if (this[v] == 'S') {
-                return generateSequence(v) { parents[it] }.count() - 1
+    class Pathfinder(val region: List<String>) {
+        private val distanceCache = mutableMapOf<Point, Int>()
+
+        fun shortestPath(start: Point): Int {
+            if (start in distanceCache) {
+                return distanceCache.getValue(start)
             }
-            Direction.entries.asSequence()
-                .map {
-                    v.next(it)
-                }.filter {
-                    it !in explored && this[it] != '#'
-                }.forEach {
-                    explored.add(it)
-                    parents[it] = v
-                    queue.addLast(it)
+            val explored = mutableSetOf(start)
+            val queue = ArrayDeque(explored)
+            val parents = mutableMapOf<Point, Point>()
+            while (queue.isNotEmpty()) {
+                val v = queue.removeFirst()
+                if (region[v] == 'S') {
+                    distanceCache[v] = 0
                 }
+                if (v in distanceCache) {
+                    val distance = distanceCache.getValue(v)
+                    generateSequence(v) { parents[it] }.forEachIndexed { index, point ->
+                        distanceCache[point] = distance + index
+                    }
+                    return distanceCache.getValue(start)
+                }
+                Direction.entries.asSequence()
+                    .map {
+                        v.next(it)
+                    }.filter {
+                        it !in explored && region[it] != '#'
+                    }.forEach {
+                        explored.add(it)
+                        parents[it] = v
+                        queue.addLast(it)
+                    }
+            }
+            error("no path found")
         }
-        error("no path found")
     }
 
     fun List<String>.shortestBroadcastPath(start: List<Point>): Int {
-        val explored = mutableSetOf(start)
-        val queue = ArrayDeque(explored)
+        val pathfinder = Pathfinder(this)
+        val dist = mutableMapOf(start to 0)
+        val queue = PriorityQueue<Pair<List<Point>, Int>>(Comparator.comparingInt { it.second })
+        queue.add(start to 0)
         val parents = mutableMapOf<List<Point>, List<Point>>()
         while (queue.isNotEmpty()) {
-            val v = queue.removeFirst()
+            val v = queue.remove().first
+            if (v.all { this[it] == 'S' }) {
+                return dist.getValue(v)
+            }
             Direction.entries.asSequence()
                 .map { direction ->
                     v.map {
@@ -38,14 +59,12 @@ fun main() {
                             it
                         }
                     }
-                }.filter {
-                    it !in explored
                 }.forEach { w ->
-                    explored.add(w)
-                    parents[w] = v
-                    queue.addLast(w)
-                    if (w.all { this[it] == 'S' }) {
-                        return generateSequence(w) { parents[it] }.count() - 1
+                    val distance = dist.getValue(v) + 1
+                    if (distance < (dist[w] ?: Int.MAX_VALUE)) {
+                        dist[w] = distance
+                        parents[w] = v
+                        queue.add(w to dist.getValue(w) + w.maxOf { pathfinder.shortestPath(it) })
                     }
                 }
         }
@@ -56,19 +75,20 @@ fun main() {
     fun part1(input: List<String>): Long {
         val regions = input.split { it.isBlank() }
         return regions.productOf { region: List<String> ->
+            val pathfinder = Pathfinder(region)
             val starts = region.points().filter { region[it] == '@' }
             starts.sumOf {
-                region.shortestPath(it)
+                pathfinder.shortestPath(it)
             }.toLong()
         }
     }
 
     fun part2(input: List<String>): Long {
         val regions = input.split { it.isBlank() }
-        return regions.parallelStream().mapToLong { region ->
+        return regions.productOf { region ->
             val starts = region.points().filter { region[it] == '@' }
             region.shortestBroadcastPath(starts).toLong()
-        }.reduce(1L, Long::times)
+        }
     }
 
     val testInput = readInput("Day10_test")
